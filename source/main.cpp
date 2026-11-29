@@ -146,7 +146,7 @@ void Game::createScene() {
 void LoadScene::start(StartReason reason) {
 	printf("TitleScene started\n");
 
-	g_load_model.setFilename("MILK.GLB;1");
+	g_load_model.setFilename("BALL.GLB;1");
 	g_load_model.loaded_size = 0;
 	g_load_model.callback = [this](bool success, uint32_t size) {
 		if(success) {
