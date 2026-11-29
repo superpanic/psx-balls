@@ -2,3 +2,4 @@ PSX Playstation demo using psyqo libraries. Reading GLB models from CD-rom and p
 
 ![Descriptive alt text](/docs/images/milk_psx.gif)
 ![Descriptive alt text](/docs/images/ball_psx.gif)
+![Descriptive alt text](/docs/images/ball.mp4)

@@ -50,7 +50,8 @@ static game_object::Mesh g_meshes[8];
 static LoadRequest g_load_model;
 static LoadRequest g_load_texture;
 
-//static game_object::Object g_object;
+static game_camera::Camera g_camera;
+
 static game_object::GameObject g_object;
 
 
@@ -227,23 +228,32 @@ void GameScene::start(StartReason reason) {
 	psyqo::GTE::write<psyqo::GTE::Register::ZSF3, psyqo::GTE::Unsafe>(50); // agressive otz compression, but larger world space
 	psyqo::GTE::write<psyqo::GTE::Register::ZSF4, psyqo::GTE::Unsafe>(40); // agressive otz compression, but larger world space
 
+	g_object.position.z = psyqo::FixedPoint<>(1.5);
+
 	m_color = {.r = 128, .g = 128, .b = 128}; // neutral gray for un-tinted texture
 }
 
 void GameScene::frame() {
 	auto pad = psyqo::SimplePad::Pad1;
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Left)) { // (press right arrow)
-		g_object.position.x -= psyqo::FixedPoint<>(0.01);
+		//g_object.position.x -= psyqo::FixedPoint<>(0.01);
+		g_camera.position.x -= psyqo::FixedPoint<>(0.01);
 	}
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Right)) { // (press down arrow)
-		g_object.position.x += psyqo::FixedPoint<>(0.01);
+		//g_object.position.x += psyqo::FixedPoint<>(0.01);
+		g_camera.position.x += psyqo::FixedPoint<>(0.01);
 	}
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Up)) { // (press up arrow)
-		m_rotx += psyqo::Angle(0.01); // rolls forward
+		g_camera.position.z += psyqo::FixedPoint<>(0.01);
+//		m_rotx += psyqo::Angle(0.01); // rolls forward
 	}
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Down)) { // (press left arrow)
-		m_rotx -= psyqo::Angle(0.01); // turns left
+//		m_rotx -= psyqo::Angle(0.01); // turns left
+		g_camera.position.z -= psyqo::FixedPoint<>(0.01);
 	}
+
+	m_rotx += psyqo::Angle(0.01); // rolls forward
+	m_roty += psyqo::Angle(0.02); // rolls sideways
 
 	// get which frame we're currently drawing
 	int parity = gpu().getParity();
@@ -254,18 +264,16 @@ void GameScene::frame() {
 	gpu().getNextClear(clear.primitive, c_bg);
 	gpu().chain(clear);
 
-	// set the object Z-distance from origo
-	psyqo::GTE::write<psyqo::GTE::Register::TRZ, psyqo::GTE::Unsafe>(6000);
-	psyqo::GTE::write<psyqo::GTE::Register::TRX, psyqo::GTE::Unsafe>(g_object.position.x.raw());
+	// add XYZ position to the GTE translation registers
+	//psyqo::GTE::write<psyqo::GTE::Register::TRZ, psyqo::GTE::Unsafe>(6000);
+	//psyqo::GTE::write<psyqo::GTE::Register::TRX, psyqo::GTE::Unsafe>(g_object.position.x.raw());
+	//psyqo::GTE::write<psyqo::GTE::Register::TRY, psyqo::GTE::Unsafe>(g_object.position.y.raw());
+	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(g_object.position - g_camera.position);
 
-	// 1. object X-rotation
+	// create a rotation matrix for the object
 	auto transform = psyqo::SoftMath::generateRotationMatrix33(m_rotx, psyqo::SoftMath::Axis::X, game.m_trig);
-	
-	// 2. object Y-rotation
 	auto rotY = psyqo::SoftMath::generateRotationMatrix33(m_roty, psyqo::SoftMath::Axis::Y, game.m_trig);
 	psyqo::SoftMath::multiplyMatrix33(transform, rotY, &transform);
-
-	// 3. object Z-rotation
 	auto rotZ = psyqo::SoftMath::generateRotationMatrix33(m_rotz, psyqo::SoftMath::Axis::Z, game.m_trig);
 	psyqo::SoftMath::multiplyMatrix33(transform, rotZ, &transform);
 
@@ -274,7 +282,7 @@ void GameScene::frame() {
 	//auto faceCamera = psyqo::SoftMath::generateRotationMatrix33(0.5_pi, psyqo::SoftMath::Axis::X, game.m_trig);
 	//psyqo::SoftMath::multiplyMatrix33(faceCamera, transform, &transform);
 
-	// 5. Write the final matrix once
+	// add the rotation matrix to the GTE
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
 
 	// holding the projected 2D results of the 3D vertices, 
@@ -376,7 +384,9 @@ void GameScene::frame() {
 
 	}
 
-	//game.m_font.print(gpu(), "Hello!", {{.x = 10, .y = 10}}, {.r = 255, .g = 255, .b = 0});
+	char sbuffer[128] = {0};
+	sprintf(sbuffer, "CAMERA POS: X:%d Y:%d Z:%d", g_camera.position.x.raw(), g_camera.position.y.raw(), g_camera.position.z.raw());
+	game.m_font.print(gpu(), sbuffer, {{.x = 10, .y = 10}}, {.r = 255, .g = 255, .b = 0});
 
 	gpu().chain(ot);
 }
