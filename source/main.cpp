@@ -234,19 +234,15 @@ void GameScene::frame() {
 	auto pad = psyqo::SimplePad::Pad1;
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Left)) { // (press right arrow)
 		g_object.position.x -= psyqo::FixedPoint<>(0.01);
-		printf("Left!\n");
 	}
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Right)) { // (press down arrow)
 		g_object.position.x += psyqo::FixedPoint<>(0.01);
-		printf("Right!\n");
 	}
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Up)) { // (press up arrow)
 		m_rotx += psyqo::Angle(0.01); // rolls forward
-		printf("Up!\n");
 	}
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Down)) { // (press left arrow)
-		m_roty += psyqo::Angle(0.01); // turns left
-		printf("Down!\n");
+		m_rotx -= psyqo::Angle(0.01); // turns left
 	}
 
 	// get which frame we're currently drawing
@@ -262,14 +258,14 @@ void GameScene::frame() {
 	psyqo::GTE::write<psyqo::GTE::Register::TRZ, psyqo::GTE::Unsafe>(6000);
 	psyqo::GTE::write<psyqo::GTE::Register::TRX, psyqo::GTE::Unsafe>(g_object.position.x.raw());
 
-	// 1. Spinning X-rotation
+	// 1. object X-rotation
 	auto transform = psyqo::SoftMath::generateRotationMatrix33(m_rotx, psyqo::SoftMath::Axis::X, game.m_trig);
 	
-	// 2. Spinning Y-rotation
+	// 2. object Y-rotation
 	auto rotY = psyqo::SoftMath::generateRotationMatrix33(m_roty, psyqo::SoftMath::Axis::Y, game.m_trig);
 	psyqo::SoftMath::multiplyMatrix33(transform, rotY, &transform);
 
-	// 3. Optional Z rotation (currently identity)
+	// 3. object Z-rotation
 	auto rotZ = psyqo::SoftMath::generateRotationMatrix33(m_rotz, psyqo::SoftMath::Axis::Z, game.m_trig);
 	psyqo::SoftMath::multiplyMatrix33(transform, rotZ, &transform);
 
@@ -296,12 +292,12 @@ void GameScene::frame() {
 		ib = g_object.mesh.indices[i+1];
 		ic = g_object.mesh.indices[i+0];
 
-		// load 3 vertices into the GTE.
+		// load 3 vertices into the GTE
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(g_object.mesh.vertices[ia]); // count backwards because the GTE expects them in reverse order
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(g_object.mesh.vertices[ib]);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(g_object.mesh.vertices[ic]);
 
-		// perform rtpt (perspective transformation) to the three verticies.
+		// perform rtpt (perspective transformation) to the three verticies
 		psyqo::GTE::Kernels::rtpt();
 
 		// nclip determines the winding of the vertices, used to check which direction the face is pointing. Clockwise winding means the face is oriented towards us.
@@ -380,7 +376,7 @@ void GameScene::frame() {
 
 	}
 
-	game.m_font.print(gpu(), "Hello!", {{.x = 10, .y = 10}}, {.r = 255, .g = 255, .b = 0});
+	//game.m_font.print(gpu(), "Hello!", {{.x = 10, .y = 10}}, {.r = 255, .g = 255, .b = 0});
 
 	gpu().chain(ot);
 }
