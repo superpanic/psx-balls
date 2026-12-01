@@ -234,6 +234,7 @@ void GameScene::start(StartReason reason) {
 }
 
 void GameScene::frame() {
+	
 	auto pad = psyqo::SimplePad::Pad1;
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Left)) { // (press right arrow)
 		//g_object.position.x -= psyqo::FixedPoint<>(0.01);
@@ -252,8 +253,8 @@ void GameScene::frame() {
 		g_camera.position.z -= psyqo::FixedPoint<>(0.01);
 	}
 
-	m_rotx += psyqo::Angle(0.01); // rolls forward
-	m_roty += psyqo::Angle(0.02); // rolls sideways
+	//m_rotx += psyqo::Angle(0.01); // rolls forward
+	//m_roty += psyqo::Angle(0.02); // rolls sideways
 
 	// get which frame we're currently drawing
 	int parity = gpu().getParity();
@@ -264,11 +265,18 @@ void GameScene::frame() {
 	gpu().getNextClear(clear.primitive, c_bg);
 	gpu().chain(clear);
 
-	// add XYZ position to the GTE translation registers
-	//psyqo::GTE::write<psyqo::GTE::Register::TRZ, psyqo::GTE::Unsafe>(6000);
-	//psyqo::GTE::write<psyqo::GTE::Register::TRX, psyqo::GTE::Unsafe>(g_object.position.x.raw());
-	//psyqo::GTE::write<psyqo::GTE::Register::TRY, psyqo::GTE::Unsafe>(g_object.position.y.raw());
-	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(g_object.position - g_camera.position);
+
+	// camera: look at the object
+	game_camera::look_at(g_camera, g_object.position);
+	// transform the object's position into camera space
+	psyqo::Vec3 relativePosition = g_object.position - g_camera.position;
+	// convert the relative position into camera space using the camera's orientation
+	psyqo::Vec3 cameraSpacePosition;
+	psyqo::SoftMath::matrixVecMul3(g_camera.orientation, relativePosition, &cameraSpacePosition);
+
+	// add the camera space position to the GTE
+	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(cameraSpacePosition);
+
 
 	// create a rotation matrix for the object
 	auto transform = psyqo::SoftMath::generateRotationMatrix33(m_rotx, psyqo::SoftMath::Axis::X, game.m_trig);
@@ -277,10 +285,7 @@ void GameScene::frame() {
 	auto rotZ = psyqo::SoftMath::generateRotationMatrix33(m_rotz, psyqo::SoftMath::Axis::Z, game.m_trig);
 	psyqo::SoftMath::multiplyMatrix33(transform, rotZ, &transform);
 
-	// 4. Force the plane to face the camera (90° around X)
-	//    Apply this *after* the spinning rotations so the plane stays facing us while it spins.
-	//auto faceCamera = psyqo::SoftMath::generateRotationMatrix33(0.5_pi, psyqo::SoftMath::Axis::X, game.m_trig);
-	//psyqo::SoftMath::multiplyMatrix33(faceCamera, transform, &transform);
+	psyqo::SoftMath::multiplyMatrix33(g_camera.orientation, transform, &transform);
 
 	// add the rotation matrix to the GTE
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
