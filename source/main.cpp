@@ -99,6 +99,16 @@ class GameScene final : public psyqo::Scene {
 #endif
 
 	private:
+		psyqo::Matrix33 m_light_direction = {{
+			{0.0_fp, 1.0_fp, 0.0_fp}, // light 1
+			{0.0_fp, 0.0_fp, 0.0_fp}, // light 2
+			{0.0_fp, 0.0_fp, 0.0_fp}, // light 3
+		}};
+		psyqo::Matrix33 m_light_color = {{
+			{1.0_fp, 1.0_fp, 1.0_fp}, // light 1 color, full white intensity
+			{0.0_fp, 0.0_fp, 0.0_fp}, // light 2 color, off
+			{0.0_fp, 0.0_fp, 0.0_fp}, // light 3 color, off
+		}};
 		psyqo::Color m_color;
 };
 
@@ -184,9 +194,6 @@ void LoadScene::start(StartReason reason) {
 }
 
  void LoadScene::frame() {
-	static bool mesh_ready = false;
-	static bool texture_ready = false;
-
 	cdrom.advance();   // Drive the state machine
 
 	gpu().clear({.r = 0, .g = 0, .b = 0} );
@@ -228,9 +235,13 @@ void GameScene::start(StartReason reason) {
 	psyqo::GTE::write<psyqo::GTE::Register::ZSF3, psyqo::GTE::Unsafe>(50); // agressive otz compression, but larger world space
 	psyqo::GTE::write<psyqo::GTE::Register::ZSF4, psyqo::GTE::Unsafe>(40); // agressive otz compression, but larger world space
 
+	// set the light direction for the scene
+	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Light>(m_light_direction);
+
 	g_object.position.z = psyqo::FixedPoint<>(1.5);
 
 	m_color = {.r = 128, .g = 128, .b = 128}; // neutral gray for un-tinted texture
+
 }
 
 void GameScene::frame() {

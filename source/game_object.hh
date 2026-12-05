@@ -19,9 +19,11 @@ typedef struct Mesh {
 	psyqo::Vec3 *vertices = nullptr;
 	uint16_t *indices = nullptr;
 	psyqo::Vec2 *texcoords = nullptr;
+	psyqo::Vec3 *normals = nullptr;
 	unsigned num_vertices = 0;
 	unsigned num_texcoords = 0;
 	unsigned num_indices = 0;
+	unsigned num_normals = 0;
 	bool isValid() const { return num_vertices > 0 && num_indices > 0; }
 } Mesh;
 

@@ -189,6 +189,29 @@ bool parse_GBL(const uint8_t *data, size_t size, game_object::Mesh *mesh) {
 		}
 	}
 
+	// read normals
+	head = bin_ptr + bufferViews[1].byteOffset;
+	psyqo::Kernel::assert(head + bufferViews[1].byteLength <= end, "BufferView exceeds binary chunk size");
+
+	mesh->num_normals = accessors[1].count;
+	mesh->normals = (psyqo::Vec3*)level_buffer::buffer_alloc(mesh->num_normals * sizeof(psyqo::Vec3));
+	psyqo::Kernel::assert(mesh->normals != nullptr, "failed to allocate memory for normals");
+
+	for(int i=0; i<accessors[1].count && i<SMALL_MODEL_MAX_VERTICES; i++) {
+		psyqo::Vec3 &n = mesh->normals[i];
+		if (accessors[1].componentType == FLOAT && accessors[1].type == "VEC3") {
+        	uint32_t nx = READ_LE32(head); head += 4;
+        	uint32_t ny = READ_LE32(head); head += 4;
+        	uint32_t nz = READ_LE32(head); head += 4;
+			n.x = psyqo::FixedPoint<>(float32_bits_to_fixed12(nx), psyqo::FixedPoint<>::RAW);
+			n.y = psyqo::FixedPoint<>(float32_bits_to_fixed12(ny), psyqo::FixedPoint<>::RAW);
+			n.z = psyqo::FixedPoint<>(float32_bits_to_fixed12(nz), psyqo::FixedPoint<>::RAW);
+			printf("normal[%d]: (%d) x=%d, y=%d, z=%d\n", i, nx, n.x.raw(), n.y.raw(), n.z.raw());
+		} else {
+			psyqo::Kernel::assert(false, "Unsupported accessor componentType or type for normals");
+		}
+	}
+
 	// read texcoords
 	head = bin_ptr + bufferViews[2].byteOffset;
 	psyqo::Kernel::assert(head + bufferViews[2].byteLength <= end, "BufferView exceeds binary chunk size");
