@@ -104,12 +104,14 @@ class GameScene final : public psyqo::Scene {
 			{0.0_fp, 0.0_fp, 0.0_fp}, // light 2
 			{0.0_fp, 0.0_fp, 0.0_fp}, // light 3
 		}};
+		// light vertex colors (vertical)
 		psyqo::Matrix33 m_light_color = {{
-			{1.0_fp, 1.0_fp, 1.0_fp}, // light 1 color, full white intensity
-			{0.0_fp, 0.0_fp, 0.0_fp}, // light 2 color, off
-			{0.0_fp, 0.0_fp, 0.0_fp}, // light 3 color, off
+			{1.0_fp, 0.0_fp, 0.0_fp}, // R
+			{1.0_fp, 0.0_fp, 0.0_fp}, // G
+			{1.0_fp, 0.0_fp, 0.0_fp}, // B
 		}};
-		psyqo::Color m_color;
+
+		psyqo::Color m_color_grey;
 };
 
 #ifdef INCLUDE_EXTRA_SCENES
@@ -235,12 +237,13 @@ void GameScene::start(StartReason reason) {
 	psyqo::GTE::write<psyqo::GTE::Register::ZSF3, psyqo::GTE::Unsafe>(50); // agressive otz compression, but larger world space
 	psyqo::GTE::write<psyqo::GTE::Register::ZSF4, psyqo::GTE::Unsafe>(40); // agressive otz compression, but larger world space
 
-	// set the light direction for the scene
+	// set the light direction and color for the scene
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Light>(m_light_direction);
+	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Color>(m_light_color);
 
 	g_object.position.z = psyqo::FixedPoint<>(1.5);
 
-	m_color = {.r = 128, .g = 128, .b = 128}; // neutral gray for un-tinted texture
+	m_color_grey = {.r = 128, .g = 128, .b = 128}; // neutral gray for un-tinted texture
 
 }
 
@@ -321,6 +324,9 @@ void GameScene::frame() {
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(g_object.mesh.vertices[ib]);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(g_object.mesh.vertices[ic]);
 
+		// normal color source, sets up lighting for the vertices
+		psyqo::GTE::Kernels::ncs();
+
 		// perform rtpt (perspective transformation) to the three verticies
 		psyqo::GTE::Kernels::rtpt();
 
@@ -362,7 +368,7 @@ void GameScene::frame() {
 					.set(colorMode);
 		}
 
-		tri.primitive.setColor(m_color);
+		tri.primitive.setColor(m_color_grey);
 		tri.primitive.setOpaque();
 
 		ot.insert(tri, zIndex);
