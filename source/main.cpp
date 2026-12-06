@@ -83,7 +83,8 @@ class GameScene final : public psyqo::Scene {
 		// otherwise they'll draw over everything.
 		psyqo::Fragments::SimpleFragment<psyqo::Prim::FastFill> m_clear[2];
 		// define an array of triangles used to draw the object
-		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::TexturedTriangle>, MAX_TRIANGLES> m_triangles;
+//		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::TexturedTriangle>, MAX_TRIANGLES> m_triangles;
+		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::GouraudTexturedTriangle>, MAX_TRIANGLES> m_triangles;
 		// background color for the clear command
 		static constexpr psyqo::Color c_bg = {.r = 63, .g = 63, .b = 63};
 		
@@ -248,6 +249,16 @@ void GameScene::start(StartReason reason) {
 }
 
 void GameScene::frame() {
+
+	// indices of the vertices in the mesh
+	static uint16_t ia, ib, ic;
+
+	// light color for the triangle vertices
+	static	psyqo::Color colorA, colorB, colorC;
+
+	// transformed normals for the vertices
+	static	psyqo::Vec3 transformedNormalA, transformedNormalB, transformedNormalC;
+
 	
 	auto pad = psyqo::SimplePad::Pad1;
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Left)) { // (press right arrow)
@@ -308,9 +319,6 @@ void GameScene::frame() {
 	// which will be used to draw a polygon on screen
 	eastl::array<psyqo::Vertex, 3> projected;
 
-	// indices of the vertices in the mesh
-	static uint16_t ia, ib, ic;
-
 	// will only run if the mesh has any indices to process
 	for(int i=0, t=0; i<g_object.mesh.num_indices; i+=3, t++) {
 
@@ -324,8 +332,39 @@ void GameScene::frame() {
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(g_object.mesh.vertices[ib]);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(g_object.mesh.vertices[ic]);
 
-		// normal color source, sets up lighting for the vertices
-		psyqo::GTE::Kernels::ncs();
+		// light calculations for the vertices:
+		// load the normal of vertex A into the GTE
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(g_object.mesh.normals[ia]);
+		psyqo::GTE::Kernels::rtv0();
+		psyqo::GTE::read<psyqo::GTE::Register::IR1>((uint32_t*)&transformedNormalA.x);
+		psyqo::GTE::read<psyqo::GTE::Register::IR2>((uint32_t*)&transformedNormalA.y);
+		psyqo::GTE::read<psyqo::GTE::Register::IR3>((uint32_t*)&transformedNormalA.z);
+
+		// load the normal of vertex B into the GTE
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(g_object.mesh.normals[ib]);
+		psyqo::GTE::Kernels::rtv1();
+		psyqo::GTE::read<psyqo::GTE::Register::IR1>((uint32_t*)&transformedNormalB.x);
+		psyqo::GTE::read<psyqo::GTE::Register::IR2>((uint32_t*)&transformedNormalB.y);
+		psyqo::GTE::read<psyqo::GTE::Register::IR3>((uint32_t*)&transformedNormalB.z);
+		
+		// load the normal of vertex C into the GTE
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(g_object.mesh.normals[ic]);
+		psyqo::GTE::Kernels::rtv2();
+		psyqo::GTE::read<psyqo::GTE::Register::IR1>((uint32_t*)&transformedNormalC.x);
+		psyqo::GTE::read<psyqo::GTE::Register::IR2>((uint32_t*)&transformedNormalC.y);
+		psyqo::GTE::read<psyqo::GTE::Register::IR3>((uint32_t*)&transformedNormalC.z);
+		
+		// transformed normals are now available in the GTE's V0, V1, and V2 registers
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(transformedNormalA);
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(transformedNormalB);
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(transformedNormalC);
+
+		// normal color calculation for textured primitive vertices
+		psyqo::GTE::Kernels::ncct();
+
+		psyqo::GTE::read<psyqo::GTE::Register::RGB0>(&colorA.packed);
+		psyqo::GTE::read<psyqo::GTE::Register::RGB1>(&colorB.packed);
+		psyqo::GTE::read<psyqo::GTE::Register::RGB2>(&colorC.packed);
 
 		// perform rtpt (perspective transformation) to the three verticies
 		psyqo::GTE::Kernels::rtpt();
@@ -368,14 +407,17 @@ void GameScene::frame() {
 					.set(colorMode);
 		}
 
-		tri.primitive.setColor(m_color_grey);
+		// color values are packed into 32-bit integers
+		tri.primitive.setColorA(colorA);
+		tri.primitive.setColorB(colorB);
+		tri.primitive.setColorC(colorC);
+
 		tri.primitive.setOpaque();
 
 		ot.insert(tri, zIndex);
 
 		// draw object axis (for debugging)
 		
-
 #ifdef DEBUG_DRAW_EDGES
 		// draw the edges of the triangle as lines
 		auto &lin0 = m_lines[i];
