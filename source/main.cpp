@@ -24,7 +24,7 @@
 #include "cd.hh"
 #include "texture.hh"
 
-#define DEBUG_DRAW_EDGES
+//#define DEBUG_DRAW_EDGES
 #define INCLUDE_EXTRA_SCENES
 
 using namespace psyqo::fixed_point_literals;
@@ -95,13 +95,12 @@ class GameScene final : public psyqo::Scene {
 #ifdef DEBUG_DRAW_EDGES
 		// define an array of line primitives to draw the object
 		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::Line>, MAX_TRIANGLES * 3> m_lines;
-		// line color
-		static constexpr psyqo::Color c_li = {.r = 0, .g = 0, .b = 0};
+		
 #endif
 
 	private:
 		psyqo::Matrix33 m_light_direction = {{
-			{0.0_fp, 1.0_fp, 0.0_fp}, // light 1
+			{0.0_fp, -1.0_fp, 0.0_fp}, // light 1
 			{0.0_fp, 0.0_fp, 0.0_fp}, // light 2
 			{0.0_fp, 0.0_fp, 0.0_fp}, // light 3
 		}};
@@ -111,8 +110,11 @@ class GameScene final : public psyqo::Scene {
 			{1.0_fp, 0.0_fp, 0.0_fp}, // G
 			{1.0_fp, 0.0_fp, 0.0_fp}, // B
 		}};
-
-		psyqo::Color m_color_grey;
+		
+		// line color
+		static constexpr psyqo::Color c_li = {.r = 0, .g = 0, .b = 0};
+		// mid grey
+		static constexpr psyqo::Color m_color_grey = {.r = 128, .g = 128, .b = 128};
 };
 
 #ifdef INCLUDE_EXTRA_SCENES
@@ -181,6 +183,7 @@ void LoadScene::start(StartReason reason) {
 			g_load_texture.loaded_size = size;
 			parse_TIM(cdrom.extractFile(), g_load_texture.loaded_size, &g_object.texture);
 			psyqo::Kernel::assert(g_object.texture.isValid(), "Failed to load texture from TIM file");
+			printf("Buffer kB left: %d of %d\n", level_buffer::buffer_bytes_free()>>10, level_buffer::total_bytes()>>10);
 			g_object.texture.tpage = texture::pack_TPage(g_object.texture.ix, g_object.texture.iy, g_object.texture.pmode);
 			g_object.texture.enableDisplayArea();
 			g_object.texture.clut_index = texture::pack_CLUT(g_object.texture.cx, g_object.texture.cy);
@@ -242,9 +245,15 @@ void GameScene::start(StartReason reason) {
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Light>(m_light_direction);
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Color>(m_light_color);
 
-	g_object.position.z = psyqo::FixedPoint<>(1.5);
+	constexpr int32_t ambient = 0x200;  // 0.125
+	psyqo::GTE::write<psyqo::GTE::Register::RBK>(ambient);
+	psyqo::GTE::write<psyqo::GTE::Register::GBK>(ambient);
+	psyqo::GTE::write<psyqo::GTE::Register::BBK>(ambient);
 
-	m_color_grey = {.r = 128, .g = 128, .b = 128}; // neutral gray for un-tinted texture
+	// set the base color for the scene
+	psyqo::GTE::write<psyqo::GTE::Register::RGB>(m_color_grey.packed);
+
+	g_object.position.z = psyqo::FixedPoint<>(1.5);
 
 }
 
@@ -278,8 +287,8 @@ void GameScene::frame() {
 		g_camera.position.z -= psyqo::FixedPoint<>(0.01);
 	}
 
-	//m_rotx += psyqo::Angle(0.01); // rolls forward
-	//m_roty += psyqo::Angle(0.02); // rolls sideways
+	m_rotx += psyqo::Angle(0.01); // rolls forward
+	m_roty += psyqo::Angle(0.02); // rolls sideways
 
 	// get which frame we're currently drawing
 	int parity = gpu().getParity();
@@ -319,6 +328,7 @@ void GameScene::frame() {
 	// which will be used to draw a polygon on screen
 	eastl::array<psyqo::Vertex, 3> projected;
 
+
 	// will only run if the mesh has any indices to process
 	for(int i=0, t=0; i<g_object.mesh.num_indices; i+=3, t++) {
 
@@ -327,10 +337,6 @@ void GameScene::frame() {
 		ib = g_object.mesh.indices[i+1];
 		ic = g_object.mesh.indices[i+0];
 
-		// load 3 vertices into the GTE
-		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(g_object.mesh.vertices[ia]); // count backwards because the GTE expects them in reverse order
-		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(g_object.mesh.vertices[ib]);
-		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(g_object.mesh.vertices[ic]);
 
 		// light calculations for the vertices:
 		// load the normal of vertex A into the GTE
@@ -359,12 +365,19 @@ void GameScene::frame() {
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(transformedNormalB);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(transformedNormalC);
 
+
 		// normal color calculation for textured primitive vertices
 		psyqo::GTE::Kernels::ncct();
 
 		psyqo::GTE::read<psyqo::GTE::Register::RGB0>(&colorA.packed);
 		psyqo::GTE::read<psyqo::GTE::Register::RGB1>(&colorB.packed);
 		psyqo::GTE::read<psyqo::GTE::Register::RGB2>(&colorC.packed);
+
+
+		// load 3 vertices into the GTE
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(g_object.mesh.vertices[ia]); // count backwards because the GTE expects them in reverse order
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(g_object.mesh.vertices[ib]);
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(g_object.mesh.vertices[ic]);
 
 		// perform rtpt (perspective transformation) to the three verticies
 		psyqo::GTE::Kernels::rtpt();
