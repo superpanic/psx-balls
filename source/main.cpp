@@ -24,7 +24,7 @@
 #include "cd.hh"
 #include "texture.hh"
 
-//#define DEBUG_DRAW_EDGES
+#define DEBUG_DRAW_EDGES
 #define INCLUDE_EXTRA_SCENES
 
 using namespace psyqo::fixed_point_literals;
