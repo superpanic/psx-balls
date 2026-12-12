@@ -26,6 +26,8 @@
 
 #define DEBUG_DRAW_EDGES
 #define INCLUDE_EXTRA_SCENES
+#define DEBUG_FLOOR_GRID
+//#define DEBUG_HEADS_UP
 
 using namespace psyqo::fixed_point_literals;
 using namespace psyqo::trig_literals;
@@ -96,6 +98,11 @@ class GameScene final : public psyqo::Scene {
 		// define an array of line primitives to draw the object
 		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::Line>, MAX_TRIANGLES * 3> m_lines;
 		
+#endif
+
+#ifdef DEBUG_FLOOR_GRID
+		// define an array of line primitives to draw the floor grid
+		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::Line>, 9 * 2> m_floor_grid;
 #endif
 
 	private:
@@ -319,9 +326,10 @@ void GameScene::frame() {
 	auto rotZ = psyqo::SoftMath::generateRotationMatrix33(m_rotz, psyqo::SoftMath::Axis::Z, game.m_trig);
 	psyqo::SoftMath::multiplyMatrix33(transform, rotZ, &transform);
 
+	// add the camera's orientation to the object's transform
 	psyqo::SoftMath::multiplyMatrix33(g_camera.orientation, transform, &transform);
 
-	// add the rotation matrix to the GTE
+	// write the rotation matrix to the GTE
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
 
 	// holding the projected 2D results of the 3D vertices, 
@@ -374,7 +382,7 @@ void GameScene::frame() {
 		psyqo::GTE::read<psyqo::GTE::Register::RGB2>(&colorC.packed);
 
 
-		// load 3 vertices into the GTE
+		// load vertices into the GTE
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(g_object.mesh.vertices[ia]); // count backwards because the GTE expects them in reverse order
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(g_object.mesh.vertices[ib]);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(g_object.mesh.vertices[ic]);
@@ -390,6 +398,7 @@ void GameScene::frame() {
 		psyqo::GTE::read<psyqo::GTE::Register::MAC0>(reinterpret_cast<uint32_t*>(&mac0));
 		if(mac0 <= 0) continue;
 
+		// average depth of the triangle for ordering table
 		psyqo::GTE::Kernels::avsz3();
 		int32_t zIndex = 0;
 		psyqo::GTE::read<psyqo::GTE::Register::OTZ>(reinterpret_cast<uint32_t*>(&zIndex));
@@ -461,9 +470,15 @@ void GameScene::frame() {
 
 	}
 
+#ifdef DEBUG_FLOOR_GRID
+
+#endif // DEBUG_FLOOR_GRID
+
+#ifdef DEBUG_HEADS_UP
 	char sbuffer[128] = {0};
 	sprintf(sbuffer, "CAMERA POS: X:%d Y:%d Z:%d", g_camera.position.x.raw(), g_camera.position.y.raw(), g_camera.position.z.raw());
 	game.m_font.print(gpu(), sbuffer, {{.x = 10, .y = 10}}, {.r = 255, .g = 255, .b = 0});
+#endif // DEBUG_HEADS_UP
 
 	gpu().chain(ot);
 }
