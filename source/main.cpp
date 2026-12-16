@@ -1,5 +1,6 @@
 #include "psyqo/application.hh"
 #include "psyqo/cdrom-device.hh"
+#include "psyqo/fixed-point.hh"
 #include "psyqo/fragments.hh"
 #include "psyqo/gpu.hh"
 #include "psyqo/gte-kernels.hh"
@@ -16,6 +17,7 @@
 #include "psyqo/simplepad.hh"
 #include "level_buffer.hh"
 #include "camera.hh"
+#include "floor_grid.hh"
 
 #include <cstddef>
 #include <cstdint>
@@ -26,12 +28,13 @@
 
 #define DEBUG_DRAW_EDGES
 #define INCLUDE_EXTRA_SCENES
-#define DEBUG_FLOOR_GRID
-//#define DEBUG_HEADS_UP
+// #define DEBUG_FLOOR_GRID
+#define DEBUG_HEADS_UP
 
 using namespace psyqo::fixed_point_literals;
 using namespace psyqo::trig_literals;
 
+static constexpr unsigned FOV = 180;
 static constexpr unsigned ORDERING_TABLE_SIZE = 2048;
 static constexpr unsigned MAX_TRIANGLES = 512;
 
@@ -242,11 +245,11 @@ void GameScene::start(StartReason reason) {
 	psyqo::GTE::write<psyqo::GTE::Register::OFY, psyqo::GTE::Unsafe>(psyqo::FixedPoint<16>(120.0).raw());
 
 	// write the projection plane distance (FOV).
-	psyqo::GTE::write<psyqo::GTE::Register::H, psyqo::GTE::Unsafe>(180);
+	psyqo::GTE::write<psyqo::GTE::Register::H, psyqo::GTE::Unsafe>(FOV);
 
 	// set the scaling for Z averaging.
-	psyqo::GTE::write<psyqo::GTE::Register::ZSF3, psyqo::GTE::Unsafe>(50); // agressive otz compression, but larger world space
-	psyqo::GTE::write<psyqo::GTE::Register::ZSF4, psyqo::GTE::Unsafe>(40); // agressive otz compression, but larger world space
+	psyqo::GTE::write<psyqo::GTE::Register::ZSF3, psyqo::GTE::Unsafe>(0x155); // otz compression for triangles
+	psyqo::GTE::write<psyqo::GTE::Register::ZSF4, psyqo::GTE::Unsafe>(0x100); // otz compression for quads
 
 	// set the light direction and color for the scene
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Light>(m_light_direction);
@@ -286,16 +289,16 @@ void GameScene::frame() {
 		g_camera.position.x += psyqo::FixedPoint<>(0.01);
 	}
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Up)) { // (press up arrow)
-		g_camera.position.z += psyqo::FixedPoint<>(0.01);
+		g_camera.position.y += psyqo::FixedPoint<>(0.01);
 //		m_rotx += psyqo::Angle(0.01); // rolls forward
 	}
 	if(gamePad.isButtonPressed(pad, psyqo::SimplePad::Button::Down)) { // (press left arrow)
 //		m_rotx -= psyqo::Angle(0.01); // turns left
-		g_camera.position.z -= psyqo::FixedPoint<>(0.01);
+		g_camera.position.y -= psyqo::FixedPoint<>(0.01);
 	}
 
-	m_rotx += psyqo::Angle(0.01); // rolls forward
-	m_roty += psyqo::Angle(0.02); // rolls sideways
+	//m_rotx += psyqo::Angle(0.01); // rolls forward
+	m_roty += psyqo::Angle(0.001); // rolls sideways
 
 	// get which frame we're currently drawing
 	int parity = gpu().getParity();
@@ -346,7 +349,7 @@ void GameScene::frame() {
 		ic = g_object.mesh.indices[i+0];
 
 
-		// light calculations for the vertices:
+		// LIGHT CALCULATION
 		// load the normal of vertex A into the GTE
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(g_object.mesh.normals[ia]);
 		psyqo::GTE::Kernels::rtv0();
@@ -373,7 +376,6 @@ void GameScene::frame() {
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(transformedNormalB);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V2>(transformedNormalC);
 
-
 		// normal color calculation for textured primitive vertices
 		psyqo::GTE::Kernels::ncct();
 
@@ -382,6 +384,7 @@ void GameScene::frame() {
 		psyqo::GTE::read<psyqo::GTE::Register::RGB2>(&colorC.packed);
 
 
+		// VERTEX TRANSFORMATION
 		// load vertices into the GTE
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(g_object.mesh.vertices[ia]); // count backwards because the GTE expects them in reverse order
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(g_object.mesh.vertices[ib]);
@@ -389,6 +392,15 @@ void GameScene::frame() {
 
 		// perform rtpt (perspective transformation) to the three verticies
 		psyqo::GTE::Kernels::rtpt();
+
+		psyqo::Vertex s0, s1, s2;
+		psyqo::GTE::read<psyqo::GTE::Register::SXY0>(&s0.packed);
+		psyqo::GTE::read<psyqo::GTE::Register::SXY1>(&s1.packed);
+		psyqo::GTE::read<psyqo::GTE::Register::SXY2>(&s2.packed);
+		if(t<4) {
+			printf("tri %d: s0=(%d,%d) s1=(%d,%d) s2=(%d,%d)\n", 
+				t, s0.x, s0.y, s1.x, s1.y, s2.x, s2.y);
+		}
 
 		// nclip determines the winding of the vertices, used to check which direction the face is pointing. Clockwise winding means the face is oriented towards us.
 		psyqo::GTE::Kernels::nclip();
