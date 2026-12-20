@@ -6,20 +6,28 @@ using namespace psyqo::fixed_point_literals;
 
 namespace floor_grid {
 
-static constexpr psyqo::Vec2 floor_grid[] = {
-	{0.0_fp, 0.0_fp},
-	{1.0_fp, 0.0_fp},
-	{2.0_fp, 0.0_fp},
-	{3.0_fp, 0.0_fp},
-	{4.0_fp, 0.0_fp},
-	{5.0_fp, 0.0_fp},
-	{6.0_fp, 0.0_fp},
-	{7.0_fp, 0.0_fp},
-	{8.0_fp, 0.0_fp}
-};
-
-static constexpr uint16_t indices[] = {
-	0, 1, 2, 3, 4, 5, 6, 7, 8
-};
+// 5 x 5 line grid (20 vertices)
+static constexpr eastl::array<psyqo::Vec2, 20> grid = {{
+	{-2.0_fp,-3.0_fp},
+	{-2.0_fp, 3.0_fp},
+	{-1.0_fp,-3.0_fp},
+	{-1.0_fp, 3.0_fp},
+	{ 0.0_fp,-3.0_fp},
+	{ 0.0_fp, 3.0_fp},
+	{ 1.0_fp,-3.0_fp},
+	{ 1.0_fp, 3.0_fp},
+	{ 2.0_fp,-3.0_fp},
+	{ 2.0_fp, 3.0_fp},
+	{-3.0_fp,-2.0_fp},
+	{ 3.0_fp,-2.0_fp},
+	{-3.0_fp,-1.0_fp},
+	{ 3.0_fp,-1.0_fp},
+	{-3.0_fp, 0.0_fp},
+	{ 3.0_fp, 0.0_fp},
+	{-3.0_fp, 1.0_fp},
+	{ 3.0_fp, 1.0_fp},
+	{-3.0_fp, 2.0_fp},
+	{ 3.0_fp, 2.0_fp}
+}};
 
 } // namespace floor_grid

@@ -7,9 +7,9 @@ void look_at(Camera &camera, const psyqo::Vec3 &target) {
 	psyqo::SoftMath::fastNormalizeVec3(&forward);
 	
 	// choose initial up based on forward direction to avoid parallel vectors
-	psyqo::Vec3 up = {0.0_fp, 1.0_fp, 0.0_fp};
+	psyqo::Vec3 up = { 0.0_fp, 1.0_fp, 0.0_fp };
 	if (forward.y.abs() > 0.9_fp) {  // nearly looking up/down
-		up = {1.0_fp, 0.0_fp, 0.0_fp};
+		up = { 1.0_fp, 0.0_fp, 0.0_fp };
 	}
     
 	psyqo::Vec3 right;

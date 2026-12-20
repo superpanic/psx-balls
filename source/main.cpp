@@ -28,7 +28,7 @@
 
 #define DEBUG_DRAW_EDGES
 #define INCLUDE_EXTRA_SCENES
-// #define DEBUG_FLOOR_GRID
+#define FLOOR_GRID
 #define DEBUG_HEADS_UP
 
 using namespace psyqo::fixed_point_literals;
@@ -89,7 +89,7 @@ class GameScene final : public psyqo::Scene {
 		psyqo::Fragments::SimpleFragment<psyqo::Prim::FastFill> m_clear[2];
 		// define an array of triangles used to draw the object
 //		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::TexturedTriangle>, MAX_TRIANGLES> m_triangles;
-		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::GouraudTexturedTriangle>, MAX_TRIANGLES> m_triangles;
+		eastl::array< psyqo::Fragments::SimpleFragment<psyqo::Prim::GouraudTexturedTriangle>, MAX_TRIANGLES > m_triangles[2];
 		// background color for the clear command
 		static constexpr psyqo::Color c_bg = {.r = 63, .g = 63, .b = 63};
 		
@@ -99,14 +99,14 @@ class GameScene final : public psyqo::Scene {
 
 #ifdef DEBUG_DRAW_EDGES
 		// define an array of line primitives to draw the object
-		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::Line>, MAX_TRIANGLES * 3> m_lines;
+		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::Line>, MAX_TRIANGLES * 3> m_lines[2];
 		
 #endif
 
-#ifdef DEBUG_FLOOR_GRID
+#ifdef FLOOR_GRID
 		// define an array of line primitives to draw the floor grid
-		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::Line>, 9 * 2> m_floor_grid;
-#endif
+		eastl::array<psyqo::Fragments::SimpleFragment<psyqo::Prim::Line>, 5 * 2> m_floor_grid[2];
+#endif // FLOOR_GRID
 
 	private:
 		psyqo::Matrix33 m_light_direction = {{
@@ -297,8 +297,8 @@ void GameScene::frame() {
 		g_camera.position.y -= psyqo::FixedPoint<>(0.01);
 	}
 
-	//m_rotx += psyqo::Angle(0.01); // rolls forward
-	m_roty += psyqo::Angle(0.001); // rolls sideways
+	m_rotx += psyqo::Angle(0.01); // rolls forward
+	m_roty += psyqo::Angle(0.01); // rolls sideways
 
 	// get which frame we're currently drawing
 	int parity = gpu().getParity();
@@ -393,15 +393,6 @@ void GameScene::frame() {
 		// perform rtpt (perspective transformation) to the three verticies
 		psyqo::GTE::Kernels::rtpt();
 
-		psyqo::Vertex s0, s1, s2;
-		psyqo::GTE::read<psyqo::GTE::Register::SXY0>(&s0.packed);
-		psyqo::GTE::read<psyqo::GTE::Register::SXY1>(&s1.packed);
-		psyqo::GTE::read<psyqo::GTE::Register::SXY2>(&s2.packed);
-		if(t<4) {
-			printf("tri %d: s0=(%d,%d) s1=(%d,%d) s2=(%d,%d)\n", 
-				t, s0.x, s0.y, s1.x, s1.y, s2.x, s2.y);
-		}
-
 		// nclip determines the winding of the vertices, used to check which direction the face is pointing. Clockwise winding means the face is oriented towards us.
 		psyqo::GTE::Kernels::nclip();
 
@@ -420,8 +411,8 @@ void GameScene::frame() {
 		psyqo::GTE::read<psyqo::GTE::Register::SXY1>(&projected[1].packed);
 		psyqo::GTE::read<psyqo::GTE::Register::SXY2>(&projected[2].packed);
 
-		psyqo::Kernel::assert(t < m_triangles.size(), "triangle index out of bounds");
-		auto &tri = m_triangles[t];
+		psyqo::Kernel::assert(t < m_triangles[parity].size(), "triangle index out of bounds");
+		auto &tri = m_triangles[parity][t];
 		tri.primitive.pointA = projected[0];
 		tri.primitive.pointB = projected[1];
 		tri.primitive.pointC = projected[2];
@@ -454,7 +445,7 @@ void GameScene::frame() {
 		
 #ifdef DEBUG_DRAW_EDGES
 		// draw the edges of the triangle as lines
-		auto &lin0 = m_lines[i];
+		auto &lin0 = m_lines[parity][i];
 		lin0.primitive.pointA.x = projected[0].x;
 		lin0.primitive.pointA.y = projected[0].y;
 		lin0.primitive.pointB.x = projected[1].x;
@@ -462,7 +453,7 @@ void GameScene::frame() {
 		lin0.primitive.setColor(c_li); // black lines
 		ot.insert(lin0, 0); // zIndex of 0, always be drawn on top!
 
-		auto &lin1 = m_lines[i+1];
+		auto &lin1 = m_lines[parity][i+1];
 		lin1.primitive.pointA.x = projected[1].x;
 		lin1.primitive.pointA.y = projected[1].y;
 		lin1.primitive.pointB.x = projected[2].x;
@@ -470,7 +461,7 @@ void GameScene::frame() {
 		lin1.primitive.setColor(c_li);
 		ot.insert(lin1, 0);
 
-		auto &lin2 = m_lines[i+2];
+		auto &lin2 = m_lines[parity][i+2];
 		lin2.primitive.pointA.x = projected[2].x;
 		lin2.primitive.pointA.y = projected[2].y;
 		lin2.primitive.pointB.x = projected[0].x;
@@ -482,9 +473,50 @@ void GameScene::frame() {
 
 	}
 
-#ifdef DEBUG_FLOOR_GRID
+#ifdef FLOOR_GRID
+	psyqo::Vec3 gridVertexA;
+	psyqo::Vec3 gridVertexB;
+	static constexpr uint32_t offset = 12000;
 
-#endif // DEBUG_FLOOR_GRID
+	// camera is already set up in the GTE, so we can directly project the grid vertices
+	relativePosition = psyqo::Vec3{0,0,0} - g_camera.position;
+	psyqo::SoftMath::matrixVecMul3(g_camera.orientation, relativePosition, &cameraSpacePosition);
+	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(cameraSpacePosition);
+
+	m_rotx = 0;
+	transform = psyqo::SoftMath::generateRotationMatrix33(m_rotx, psyqo::SoftMath::Axis::X, game.m_trig);
+	// write the rotation matrix to the GTE
+	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
+
+	for (int i = 0; i < floor_grid::grid.size(); i++) {
+		// load grid vertices into the GTE
+		gridVertexA.x = floor_grid::grid[i].x>>5;
+		gridVertexA.z = floor_grid::grid[i].y>>5;
+		gridVertexA.y = offset;
+
+		i++;
+		gridVertexB.x = floor_grid::grid[i].x>>5;
+		gridVertexB.z = floor_grid::grid[i].y>>5;
+		gridVertexB.y = offset;
+
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(gridVertexA);
+		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(gridVertexB);
+		psyqo::GTE::Kernels::rtpt();
+
+		// read the projected screen coordinates from the GTE
+		psyqo::GTE::read<psyqo::GTE::Register::SXY0>(&projected[0].packed);
+		psyqo::GTE::read<psyqo::GTE::Register::SXY1>(&projected[1].packed);
+
+		// draw the line representing the grid segment
+		auto &lin = m_floor_grid[parity][i/2];
+		lin.primitive.pointA.x = projected[0].x;
+		lin.primitive.pointA.y = projected[0].y;
+		lin.primitive.pointB.x = projected[1].x;
+		lin.primitive.pointB.y = projected[1].y;
+		lin.primitive.setColor(c_li);
+		ot.insert(lin, 0);
+	}
+#endif // FLOOR_GRID
 
 #ifdef DEBUG_HEADS_UP
 	char sbuffer[128] = {0};
