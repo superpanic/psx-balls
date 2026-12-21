@@ -34,7 +34,7 @@
 using namespace psyqo::fixed_point_literals;
 using namespace psyqo::trig_literals;
 
-static constexpr unsigned FOV = 180;
+static constexpr unsigned FOV = 80;
 static constexpr unsigned ORDERING_TABLE_SIZE = 2048;
 static constexpr unsigned MAX_TRIANGLES = 512;
 
@@ -263,6 +263,7 @@ void GameScene::start(StartReason reason) {
 	// set the base color for the scene
 	psyqo::GTE::write<psyqo::GTE::Register::RGB>(m_color_grey.packed);
 
+	// move the object slightly forward in the Z direction
 	g_object.position.z = psyqo::FixedPoint<>(1.5);
 
 }
@@ -476,10 +477,10 @@ void GameScene::frame() {
 #ifdef FLOOR_GRID
 	psyqo::Vec3 gridVertexA;
 	psyqo::Vec3 gridVertexB;
-	static constexpr uint32_t offset = 12000;
+	static constexpr psyqo::FixedPoint<> offset = psyqo::FixedPoint<>(1.5);
 
-	// camera is already set up in the GTE, so we can directly project the grid vertices
-	relativePosition = psyqo::Vec3{0,0,0} - g_camera.position;
+	// camera is already set up
+	relativePosition = psyqo::Vec3{0,0,offset} - g_camera.position;
 	psyqo::SoftMath::matrixVecMul3(g_camera.orientation, relativePosition, &cameraSpacePosition);
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(cameraSpacePosition);
 
@@ -490,14 +491,14 @@ void GameScene::frame() {
 
 	for (int i = 0; i < floor_grid::grid.size(); i++) {
 		// load grid vertices into the GTE
-		gridVertexA.x = floor_grid::grid[i].x>>5;
-		gridVertexA.z = floor_grid::grid[i].y>>5;
-		gridVertexA.y = offset;
+		gridVertexA.x = floor_grid::grid[i].x;
+		gridVertexA.z = floor_grid::grid[i].y + offset;
+		gridVertexA.y = 0;
 
 		i++;
-		gridVertexB.x = floor_grid::grid[i].x>>5;
-		gridVertexB.z = floor_grid::grid[i].y>>5;
-		gridVertexB.y = offset;
+		gridVertexB.x = floor_grid::grid[i].x;
+		gridVertexB.z = floor_grid::grid[i].y + offset;
+		gridVertexB.y = 0;
 
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(gridVertexA);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(gridVertexB);
