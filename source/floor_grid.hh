@@ -31,8 +31,10 @@ static constexpr eastl::array<psyqo::Vec3, 20> grid = {{
 }};
 
 typedef struct Grid {
-	psyqo::Vec3 position;
-	psyqo::Vec3 rotation;
+	psyqo::Vec3 position = {0.0_fp, 0.0_fp, 0.0_fp};
+	psyqo::Angle x_rot = psyqo::Angle(0.0);
+	psyqo::Angle y_rot = psyqo::Angle(0.0);
+	psyqo::Angle z_rot = psyqo::Angle(0.0);
 	psyqo::Vec3 scale = {1.0_fp, 1.0_fp, 1.0_fp};
 } Grid;
 

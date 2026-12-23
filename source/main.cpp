@@ -59,6 +59,7 @@ static game_camera::Camera g_camera;
 
 static game_object::GameObject g_object;
 
+static floor_grid::Grid g_grid;
 
 class Game final : public psyqo::Application {
 	void prepare() override;
@@ -266,6 +267,8 @@ void GameScene::start(StartReason reason) {
 	// move the object slightly forward in the Z direction
 	g_object.position.z = psyqo::FixedPoint<>(1.5);
 
+	g_grid.position.z = psyqo::FixedPoint<>(1.5);
+
 }
 
 void GameScene::frame() {
@@ -312,7 +315,8 @@ void GameScene::frame() {
 
 
 	// camera: look at the object
-	game_camera::look_at(g_camera, g_object.position);
+	// game_camera::look_at(g_camera, g_object.position);
+	
 	// transform the object's position into camera space
 	psyqo::Vec3 relativePosition = g_object.position - g_camera.position;
 	// convert the relative position into camera space using the camera's orientation
@@ -477,28 +481,34 @@ void GameScene::frame() {
 #ifdef FLOOR_GRID
 	psyqo::Vec3 gridVertexA;
 	psyqo::Vec3 gridVertexB;
-	static constexpr psyqo::FixedPoint<> offset = psyqo::FixedPoint<>(1.5);
+	//static constexpr psyqo::FixedPoint<> offset = psyqo::FixedPoint<>(1.5);
 
 	// camera is already set up
-	relativePosition = psyqo::Vec3{0,0,offset} - g_camera.position;
+	relativePosition = g_grid.position - g_camera.position;
 	psyqo::SoftMath::matrixVecMul3(g_camera.orientation, relativePosition, &cameraSpacePosition);
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(cameraSpacePosition);
 
-	m_rotx = 0;
-	transform = psyqo::SoftMath::generateRotationMatrix33(m_rotx, psyqo::SoftMath::Axis::X, game.m_trig);
+	transform = psyqo::SoftMath::generateRotationMatrix33(g_grid.x_rot, psyqo::SoftMath::Axis::X, game.m_trig);
+	rotY = psyqo::SoftMath::generateRotationMatrix33(g_grid.y_rot, psyqo::SoftMath::Axis::Y, game.m_trig);
+	psyqo::SoftMath::multiplyMatrix33(transform, rotY, &transform);
+	rotZ = psyqo::SoftMath::generateRotationMatrix33(g_grid.z_rot, psyqo::SoftMath::Axis::Z, game.m_trig);
+	psyqo::SoftMath::multiplyMatrix33(transform, rotZ, &transform);
+
+	psyqo::SoftMath::multiplyMatrix33(g_camera.orientation, transform, &transform);
+
 	// write the rotation matrix to the GTE
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
 
 	for (int i = 0; i < floor_grid::grid.size(); i++) {
 		// load grid vertices into the GTE
-		gridVertexA.x = floor_grid::grid[i].x;
-		gridVertexA.z = floor_grid::grid[i].y + offset;
-		gridVertexA.y = 0;
+		gridVertexA.x = floor_grid::grid[i].x + g_grid.position.x;
+		gridVertexA.y = g_grid.position.y;
+		gridVertexA.z = floor_grid::grid[i].z + g_grid.position.z;
 
 		i++;
-		gridVertexB.x = floor_grid::grid[i].x;
-		gridVertexB.z = floor_grid::grid[i].y + offset;
-		gridVertexB.y = 0;
+		gridVertexB.x = floor_grid::grid[i].x + g_grid.position.x;
+		gridVertexB.y = g_grid.position.y;
+		gridVertexB.z = floor_grid::grid[i].z + g_grid.position.z;
 
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(gridVertexA);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(gridVertexB);
