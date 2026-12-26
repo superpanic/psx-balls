@@ -156,9 +156,9 @@ static GameScene gameScene;
 void Game::prepare() {
 	psyqo::GPU::Configuration config;
 	config.set(psyqo::GPU::Resolution::W320)
-	    .set(psyqo::GPU::VideoMode::AUTO)
-	    .set(psyqo::GPU::ColorMode::C15BITS)
-	    .set(psyqo::GPU::Interlace::PROGRESSIVE);
+		.set(psyqo::GPU::VideoMode::AUTO)
+		.set(psyqo::GPU::ColorMode::C15BITS)
+		.set(psyqo::GPU::Interlace::PROGRESSIVE);
 	gpu().initialize(config);
 
 }
@@ -268,6 +268,7 @@ void GameScene::start(StartReason reason) {
 	g_object.position.z = psyqo::FixedPoint<>(1.5);
 
 	g_grid.position.z = psyqo::FixedPoint<>(1.5);
+	g_grid.position.y = psyqo::FixedPoint<>(0.35);
 	floor_grid::scale(g_grid, {0.2_fp, 0.2_fp, 0.2_fp});
 
 }
@@ -485,14 +486,14 @@ void GameScene::frame() {
 	//static constexpr psyqo::FixedPoint<> offset = psyqo::FixedPoint<>(1.5);
 
 	// same view math as the sphere
-    relativePosition = g_grid.position - g_camera.position;
-    psyqo::SoftMath::matrixVecMul3(g_camera.orientation, relativePosition, &cameraSpacePosition);
-    psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(cameraSpacePosition);
+	relativePosition = g_grid.position - g_camera.position;
+	psyqo::SoftMath::matrixVecMul3(g_camera.orientation, relativePosition, &cameraSpacePosition);
+	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(cameraSpacePosition);
 
-    // identity (or grid’s own rotation) * camera orientation
-    transform = identity;   // or build from g_grid.x_rot / y_rot / z_rot if you need it
-    psyqo::SoftMath::multiplyMatrix33(g_camera.orientation, transform, &transform);
-    psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
+	// identity (or grid’s own rotation) * camera orientation
+	transform = identity;   // or build from g_grid.x_rot / y_rot / z_rot if you need it
+	psyqo::SoftMath::multiplyMatrix33(g_camera.orientation, transform, &transform);
+	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
 
 	for (int i = 0; i < g_grid.vertices.size(); i+=2) {
 		// load grid vertices into the GTE
