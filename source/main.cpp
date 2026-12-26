@@ -268,6 +268,7 @@ void GameScene::start(StartReason reason) {
 	g_object.position.z = psyqo::FixedPoint<>(1.5);
 
 	g_grid.position.z = psyqo::FixedPoint<>(1.5);
+	floor_grid::scale(g_grid, {0.5_fp, 0.5_fp, 0.5_fp});
 
 }
 
@@ -316,7 +317,7 @@ void GameScene::frame() {
 
 	// camera: look at the object
 	// game_camera::look_at(g_camera, g_object.position);
-	
+
 	// transform the object's position into camera space
 	psyqo::Vec3 relativePosition = g_object.position - g_camera.position;
 	// convert the relative position into camera space using the camera's orientation
@@ -499,16 +500,16 @@ void GameScene::frame() {
 	// write the rotation matrix to the GTE
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
 
-	for (int i = 0; i < floor_grid::grid.size(); i++) {
+	for (int i = 0; i < g_grid.vertices.size(); i++) {
 		// load grid vertices into the GTE
-		gridVertexA.x = floor_grid::grid[i].x + g_grid.position.x;
+		gridVertexA.x = g_grid.vertices[i].x + g_grid.position.x;
 		gridVertexA.y = g_grid.position.y;
-		gridVertexA.z = floor_grid::grid[i].z + g_grid.position.z;
+		gridVertexA.z = g_grid.vertices[i].z + g_grid.position.z;
 
 		i++;
-		gridVertexB.x = floor_grid::grid[i].x + g_grid.position.x;
+		gridVertexB.x = g_grid.vertices[i].x + g_grid.position.x;
 		gridVertexB.y = g_grid.position.y;
-		gridVertexB.z = floor_grid::grid[i].z + g_grid.position.z;
+		gridVertexB.z = g_grid.vertices[i].z + g_grid.position.z;
 
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(gridVertexA);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(gridVertexB);
