@@ -268,7 +268,7 @@ void GameScene::start(StartReason reason) {
 	g_object.position.z = psyqo::FixedPoint<>(1.5);
 
 	g_grid.position.z = psyqo::FixedPoint<>(1.5);
-	floor_grid::scale(g_grid, {0.5_fp, 0.5_fp, 0.5_fp});
+	floor_grid::scale(g_grid, {0.2_fp, 0.2_fp, 0.2_fp});
 
 }
 
@@ -484,32 +484,20 @@ void GameScene::frame() {
 	psyqo::Vec3 gridVertexB;
 	//static constexpr psyqo::FixedPoint<> offset = psyqo::FixedPoint<>(1.5);
 
-	// camera is already set up
-	relativePosition = g_grid.position - g_camera.position;
-	psyqo::SoftMath::matrixVecMul3(g_camera.orientation, relativePosition, &cameraSpacePosition);
-	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(cameraSpacePosition);
+	// same view math as the sphere
+    relativePosition = g_grid.position - g_camera.position;
+    psyqo::SoftMath::matrixVecMul3(g_camera.orientation, relativePosition, &cameraSpacePosition);
+    psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Translation>(cameraSpacePosition);
 
-	transform = psyqo::SoftMath::generateRotationMatrix33(g_grid.x_rot, psyqo::SoftMath::Axis::X, game.m_trig);
-	rotY = psyqo::SoftMath::generateRotationMatrix33(g_grid.y_rot, psyqo::SoftMath::Axis::Y, game.m_trig);
-	psyqo::SoftMath::multiplyMatrix33(transform, rotY, &transform);
-	rotZ = psyqo::SoftMath::generateRotationMatrix33(g_grid.z_rot, psyqo::SoftMath::Axis::Z, game.m_trig);
-	psyqo::SoftMath::multiplyMatrix33(transform, rotZ, &transform);
+    // identity (or grid’s own rotation) * camera orientation
+    transform = identity;   // or build from g_grid.x_rot / y_rot / z_rot if you need it
+    psyqo::SoftMath::multiplyMatrix33(g_camera.orientation, transform, &transform);
+    psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
 
-	psyqo::SoftMath::multiplyMatrix33(g_camera.orientation, transform, &transform);
-
-	// write the rotation matrix to the GTE
-	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);
-
-	for (int i = 0; i < g_grid.vertices.size(); i++) {
+	for (int i = 0; i < g_grid.vertices.size(); i+=2) {
 		// load grid vertices into the GTE
-		gridVertexA.x = g_grid.vertices[i].x + g_grid.position.x;
-		gridVertexA.y = g_grid.position.y;
-		gridVertexA.z = g_grid.vertices[i].z + g_grid.position.z;
-
-		i++;
-		gridVertexB.x = g_grid.vertices[i].x + g_grid.position.x;
-		gridVertexB.y = g_grid.position.y;
-		gridVertexB.z = g_grid.vertices[i].z + g_grid.position.z;
+		gridVertexA = g_grid.vertices[i];
+		gridVertexB = g_grid.vertices[i+1];
 
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V0>(gridVertexA);
 		psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::V1>(gridVertexB);
