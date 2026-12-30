@@ -317,7 +317,7 @@ void GameScene::frame() {
 
 
 	// camera: look at the object
-	// game_camera::look_at(g_camera, g_object.position);
+	game_camera::look_at(g_camera, g_object.position);
 
 	// transform the object's position into camera space
 	psyqo::Vec3 relativePosition = g_object.position - g_camera.position;
@@ -336,8 +336,8 @@ void GameScene::frame() {
 	auto rotZ = psyqo::SoftMath::generateRotationMatrix33(m_rotz, psyqo::SoftMath::Axis::Z, game.m_trig);
 	psyqo::SoftMath::multiplyMatrix33(transform, rotZ, &transform);
 
-	// add the camera's orientation to the object's transform
-	psyqo::SoftMath::multiplyMatrix33(g_camera.orientation, transform, &transform);
+	// multiply the rotation matrix with the camera's orientation
+	psyqo::SoftMath::multiplyMatrix33(transform, g_camera.orientation, &transform);
 
 	// write the rotation matrix to the GTE
 	psyqo::GTE::writeUnsafe<psyqo::GTE::PseudoRegister::Rotation>(transform);

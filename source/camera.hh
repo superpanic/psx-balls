@@ -20,6 +20,7 @@ typedef struct Camera {
 	psyqo::Vec3 position = {0.0_fp, 0.0_fp, 0.0_fp};
 } Camera;
 
+// Preserve the current orientation if target and camera position coincide.
 void look_at(Camera &camera, const psyqo::Vec3 &target);
 
 }
